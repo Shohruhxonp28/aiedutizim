@@ -1,0 +1,11 @@
+fastapi
+uvicorn[standard]
+asyncpg
+python-dotenv
+httpx
+aiogram>=3.0
+google-genai
+google-cloud-firestore
+google-auth
+python-docx
+python-pptx
