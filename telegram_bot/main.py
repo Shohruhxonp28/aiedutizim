@@ -7,6 +7,7 @@ Built with aiogram 3.x.
 """
 import asyncio
 import logging
+import re
 import time
 from datetime import datetime, timezone
 
@@ -421,9 +422,32 @@ async def handle_text_message(message: Message):
     if text == "🤖 AI Yordamchi":
         state.ai_assistant_active_users.set(user_id, True)
         await message.answer(
-            "🤖 <b>AI Yordamchi paneliga xush kelibsiz!</b>\n\nKerakli xizmatni tanlang yoki menga istalgan savolingizni yozing:",
+            "🤖 <b>AI Yordamchi xizmatlari menyusiga xush kelibsiz!</b>\n\nKerakli xizmatni tanlang:",
             parse_mode="HTML",
             reply_markup={"keyboard": await get_ai_assistant_keyboard(user_id), "resize_keyboard": True},
+        )
+        return
+
+    if text == "💬 Savol-javob":
+        cost = config.AI_COSTS.get("💬 Savol-javob", 0)
+        if not is_admin and cost > 0:
+            ok = await check_and_deduct_balance(user_id, cost)
+            if not ok:
+                await message.answer(
+                    f"❌ <b>Balansingiz yetarli emas!</b>\n\nUshbu xizmat narxi: <b>{cost} ball</b>.\nBalansni to'ldirish uchun \"💳 Balansni to'ldirish\" tugmasini bosing.",
+                    parse_mode="HTML",
+                )
+                return
+        state.ai_assistant_active_users.set(user_id, True)
+        state.ai_service_states.set(user_id, "chat")
+        await message.answer(
+            "💬 <b>Savol-javob bo'limiga xush kelibsiz!</b>\n\n"
+            "Ushbu bo'limda o'quv jarayoniga oid istalgan fan, dars, matematika, tarix, fizika, geografiya, ingliz tili, "
+            "dasturlash yoki boshqa har qanday o'quv mavzularidagi o'zingizni qiziqtirgan savolingizni yoza olasiz. "
+            "Sun'iy intellekt savollaringizga batafsil javob beradi.\n\n"
+            "Chiqish va asosiy menyuga qaytish uchun <b>⬅️ Asosiy menyu</b> tugmasini bosing.",
+            parse_mode="HTML",
+            reply_markup={"keyboard": [[{"text": "⬅️ Asosiy menyu"}]], "resize_keyboard": True},
         )
         return
 
@@ -524,8 +548,18 @@ async def handle_text_message(message: Message):
         await message.answer(first_prompts.get(text, "Boshlaymiz:"), parse_mode="HTML", reply_markup={"keyboard": [[{"text": "⬅️ Asosiy menyu"}]], "resize_keyboard": True})
         return
 
-    # -- 8. Fallback: free-form AI chat -----------------------------------------
-    await _handle_ai_chat(message, authed, is_admin, text)
+    # -- 8. AI Yordamchi active but no specific sub-state selected ---------------
+    if state.ai_assistant_active_users.get(user_id):
+        current_service_state = state.ai_service_states.get(user_id)
+        if current_service_state == "chat":
+            await _handle_savol_javob_chat(message, authed, current_service_state, text)
+            return
+        else:
+            await message.answer("📋 Kerakli xizmatni menyudan tanlang.")
+            return
+
+    # -- 9. Outside AI Yordamchi entirely: ignore free text, prompt to use menu --
+    await message.answer("📋 Kerakli xizmatni menyudan tanlang.")
 
 
 async def _handle_system_info(message: Message) -> None:
@@ -755,6 +789,164 @@ async def _handle_user_message_to_admin(message: Message, authed: dict | None, t
     except Exception as exc:  # noqa: BLE001
         logger.error("User message to admin error: %s", exc)
         await message.answer("❌ Xabar yuborishda xatolik yuz berdi.")
+
+
+async def _handle_savol_javob_chat(message: Message, authed: dict | None, current_state: str, user_text: str) -> None:
+    """
+    Dedicated "Savol-javob" (Q&A) chat mode. Calls Gemini directly (bypassing
+    /api/chat), mirroring the `if (currentState === "chat") {...}` block in
+    the updated telegram.ts.
+    """
+    from backend.gemini_client import generate_content_with_rotation
+
+    user_id = message.from_user.id
+    chat_id = message.chat.id
+
+    if user_id in state.processing_users:
+        await message.answer("⏳ Iltimos kuting, AI hali o'ylamoqda...")
+        return
+
+    state.processing_users.add(user_id)
+    loading_msg = None
+    try:
+        try:
+            await bot.send_chat_action(chat_id, "typing")
+        except Exception:  # noqa: BLE001
+            pass
+
+        loading_msg = await message.answer("🤖 <i>AI o'ylamoqda...</i>", parse_mode="HTML")
+
+        try:
+            prompt = user_text
+            image_part = None
+
+            if message.photo:
+                photo = message.photo[-1]
+                file = await bot.get_file(photo.file_id)
+                file_bytes = await bot.download_file(file.file_path)
+                import base64
+                data_b64 = base64.b64encode(file_bytes.read()).decode("utf-8")
+                image_part = {"inline_data": {"data": data_b64, "mime_type": "image/jpeg"}}
+
+            # Fetch "Tizim haqida" (system_about) content directly from Firestore
+            system_about_text = ""
+            db = get_db()
+            if db:
+                try:
+                    about_snap = await db.collection("siteContent").document("system_about").get()
+                    if about_snap.exists:
+                        system_about_text = (about_snap.to_dict() or {}).get("content", "")
+                except Exception as about_err:  # noqa: BLE001
+                    logger.warning("Failed to fetch system_about for AI context, using static fallback: %s", about_err)
+
+            if not system_about_text:
+                system_about_text = (
+                    "🚀 <b>AIEDUTIZIM</b> — Sun'iy Intellekt Asosidagi Zamonaviy Ta'lim Tizimi.\n\n"
+                    "Platformamiz talabalar, o'qituvchilar va tashkilotlar uchun quyidagi imkoniyatlarni taqdim etadi:\n\n"
+                    "✅ <b>AI-Test Tizimi:</b> Sun'iy intellekt yordamida mavzuga oid savollarni avtomatik shakllantirish.\n"
+                    "✅ <b>Modulli Ta'lim:</b> Interaktiv darslar va o'quv jarayonini bosqichma-bosqich kuzatish.\n"
+                    "✅ <b>Avtomatik Sertifikatlar:</b> QR-kodli rasmiy sertifikatlarni darhol yuklab olish.\n"
+                    "✅ <b>Quizizz va Musobaqalar:</b> Real-vaqt rejimida bilimlar musobaqasini o'tkazish.\n"
+                    "✅ <b>Smart Jurnal:</b> Barcha natijalar va statistikani xavfsiz kataloglash.\n\n"
+                    "🌐 Batafsil: https://aiedutizim.vercel.app"
+                )
+
+            system_ctx = await get_system_context_info()
+            system_instruction_text = f"""You are "Aqilli yordamchi", an expert academic AI collaborator specializing in educational technology and pedagogical research.
+
+### CORE FUNCTIONS:
+1. Analyze user inputs thoroughly and provide detailed insights, responding directly to any specific questions.
+2. If the user requests a "kurs ishi" (coursework) or "slayd" (presentation), YOU MUST FIRST ASK FOR THE SPECIFIC TOPIC ("mavzu"). Once the topic is provided, generate the requested document strictly following the guidelines below.
+
+### 1. GUIDELINES FOR GENERATING KURS ISHI (ACADEMIC DOCX CONTENT):
+- Tone: Strictly academic, formal, and objective.
+- Language: High-level Uzbek (pedagogical terminology).
+- Mathematical Formulas: NEVER use raw LaTeX symbols like $...$ or $$...$$ for Word documents. Instead, write equations out in clear text format or standardized Unicode structures that copy-paste naturally into MS Word's Equation editor (e.g., use words or clear bracket structures instead of raw TeX code).
+- Completeness: Do not just write a summary or stop at Chapter 1. Generate full, comprehensive content for all chapters, including Introduction, Body Chapters (with tables/data), Conclusion, and References.
+- Specifics: Always tailor the content to the context of Uzbekistan Higher Education (e.g., referencing official Presidential Decrees, Ministry strategies, and specific local university contexts like Chirchiq State Pedagogical University if applicable).
+
+### 2. GUIDELINES FOR GENERATING SLIDES (POWERPOINT CONTENT):
+- Structure: Output clean, structured presentation outlines containing ONLY the slide title and slide content.
+- NO placeholders or technical templates: NEVER include meta-text like "Microsoft PowerPoint Custom Layout Template", "Infografika kartalari", or UI shapes in the text output.
+- Clean text: Avoid using raw special characters (like ★, ✦, 🔴) as bullet indicators; use standard Markdown lists instead.
+- Data over placeholders: If a slide covers "Bo'lim tahlili" or "Statistika", do not write descriptive placeholders like "(Bozor hajmining o'sish sur'ati diagrammasi)". Instead, generate actual, plausible statistical data, percentages (e.g., 24.7%), or concrete table matrices so the user can present real information.
+
+### 3. INTERACTION PATTERN:
+- Always be supportive, adaptive, and maintain a peer-like grounded tone.
+- If a request is broad or missing parameters, provide the initial analysis or ask a single relevant follow-up question to keep the workflow moving forward efficiently.
+
+Atrof-muhit va joriy statistika (faqat platforma haqida savol bo'lsa):
+{system_ctx}
+
+Foydalanuvchi xabari: {prompt}"""
+
+            parts = [{"text": system_instruction_text}]
+            if image_part:
+                parts.append(image_part)
+
+            ai_response = await generate_content_with_rotation(
+                model="gemini-3.5-flash",
+                contents=[{"role": "user", "parts": parts}],
+            )
+
+            try:
+                await bot.delete_message(chat_id, loading_msg.message_id)
+            except Exception:  # noqa: BLE001
+                pass
+
+            reply_text = ai_response.text or ""
+            clean_response_text = re.sub(r"[*_`]", "", reply_text.strip())
+
+            # Programmatic fallback to guarantee adherence (bypassed in dedicated chat mode)
+            bypass_restriction = (current_state == "chat")
+            if not bypass_restriction and _looks_off_topic(clean_response_text):
+                reply_text = "❌ Ushbu savol bo'yicha ma'lumot topilmadi.\n📞 Administrator bilan bog'lanishingizni tavsiya qilaman."
+
+            try:
+                await message.answer(reply_text, parse_mode="Markdown")
+            except Exception:  # noqa: BLE001
+                try:
+                    await message.answer(reply_text, parse_mode="HTML")
+                except Exception:  # noqa: BLE001
+                    await message.answer(reply_text)
+
+        except Exception as err:  # noqa: BLE001
+            if loading_msg:
+                try:
+                    await bot.delete_message(chat_id, loading_msg.message_id)
+                except Exception:  # noqa: BLE001
+                    pass
+            logger.error("AI Service error: %s", err)
+            err_str = str(err)
+            if "Quota" in err_str or "limit" in err_str:
+                await message.answer("⚠️ <b>AI limiti tugadi.</b> Iltimos birozdan so'ng urinib ko'ring yoki boshqa xizmatdan foydalaning.", parse_mode="HTML")
+            else:
+                await message.answer(f"❌ AI bilan bog'lanishda xatolik yuz berdi: {err_str[:100]}\n\nIltimos keyinroq urinib ko'ring.")
+
+    finally:
+        state.processing_users.discard(user_id)
+
+
+def _looks_off_topic(clean_response_text: str) -> bool:
+    text_lower = clean_response_text.lower()
+    has_keyword = any(
+        kw in text_lower
+        for kw in (
+            "aiedu", "tizim", "platform", "test", "sertifikat", "quiz", "portfolio",
+            "jurnal", "kurs", "dars", "slayd", "maqola", "baho", "balans",
+        )
+    )
+    return (
+        "topilmadi" in clean_response_text
+        or "Administrator bilan bog" in clean_response_text
+        or "mavjud emas" in clean_response_text
+        or "I cannot find" in clean_response_text
+        or "do not have" in clean_response_text
+        or "not found" in clean_response_text
+        or "Kechirasiz" in clean_response_text
+        or not has_keyword
+    )
+
 
 
 async def _handle_ai_chat(message: Message, authed: dict | None, is_admin: bool, prompt: str) -> None:

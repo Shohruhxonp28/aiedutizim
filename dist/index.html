@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AIEDUTIZIM</title>
+    <link rel="manifest" href="/manifest.json" />
+    <meta name="theme-color" content="#4f46e5" />
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <script type="module" crossorigin src="/assets/index-BRRz0spY.js"></script>
+    <link rel="modulepreload" crossorigin href="/assets/vendor-CZAaBYbj.js">
+    <link rel="modulepreload" crossorigin href="/assets/utils-CrV9cSJT.js">
+    <link rel="modulepreload" crossorigin href="/assets/docs-C4GbfEER.js">
+    <link rel="modulepreload" crossorigin href="/assets/charts-BXHrBb52.js">
+    <link rel="stylesheet" crossorigin href="/assets/index-TWXePOm8.css">
+  </head>
+  <body>
+    <div id="root"></div>
+    <script>
+      // Clean up cached service workers and cache storage to prevent white-screen load issues
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.getRegistrations().then(regs => {
+          for (let reg of regs) {
+            reg.unregister().then(() => {
+              console.log('Stale SW unregistered successfully');
+            });
+          }
+        });
+      }
+      if ('caches' in window) {
+        caches.keys().then(keys => {
+          for (let key of keys) {
+            caches.delete(key).then(() => {
+              console.log('Cache storage cleared:', key);
+            });
+          }
+        });
+      }
+    </script>
+  </body>
+</html>
+

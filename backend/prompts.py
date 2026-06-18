@@ -1,9 +1,11 @@
 """
 Prompt builders and JSON response schemas for the /api/gemini endpoint.
 Python equivalent of the prompt-construction logic inside
-app.post("/api/gemini", ...) in server.ts (lines ~368-831).
+app.post("/api/gemini", ...) in server.ts (uploaded AIEDUTIZIM-main version).
 """
 from google.genai import types
+
+from .kursishi import ACADEMIC_PERSONA
 
 
 # ---------------------------------------------------------------------------
@@ -50,18 +52,16 @@ DYNAMIC_TEST_SCHEMA = types.Schema(
 # generatePresentation
 # ---------------------------------------------------------------------------
 def build_presentation_prompt(topic: str, slide_count: int) -> str:
-    return f"""Siz AIEDUTIZIM Telegram Bot ichidagi AI Yordamchi modulida ishlovchi professional taqdimot ustasisiz.
-          Vazifa: "{topic}" mavzusi bo'yicha {slide_count} ta slayddan iborat o'ta professional, vizual va akademik taqdimot tayyorlash.
+    return f"""{ACADEMIC_PERSONA}
+          Siz professional taqdimot ustasisiz. "{topic}" mavzusi bo'yicha {slide_count} ta slayddan iborat o'ta professional va akademik taqdimot strukturasi (outline) tayyorlang.
 
           QOIDALAR:
-          1. Har bir slayd professional, vizual va tushunarli bo'lsin.
-          2. 1-slayd titul bo'lsin.
-          3. Oxirgi slayd "E'tiboringiz uchun rahmat" bilan yakunlansin.
-          4. Minimal matn (30% matn, 70% vizual) ishlating.
-          5. Har bir slaydda 3-5 ta qisqa punktlar bo'lsin.
-          6. Slaydlar dizayni "Diplom himoyasi" yoki "Ilmiy konferensiya" uchun mos bo'lsin.
-          7. Har bir slayd uchun 30-50 soniyalik nutq matni (speechNote) ham yarating.
-          8. Diagramma, ikonka va rasm tavsiyalarini aniq bering.
+          1. STRUCTURE: Faqat slayd sarlavhasi (Title) va uning mazmunini (Content) qaytaring.
+          2. TOZA MATN: Slayd mazmunida "Microsoft PowerPoint Custom Layout Template", "Infografika kartalari" kabi texnik andozalarni mutlaqo ishlatmang.
+          3. BELGILAR: Bullet pointlar uchun ★, ✦, 🔴 kabi maxsus belgilarni ishlatmang. Standart Markdown ro'yxatidan foydalaning.
+          4. HAQIQIY MA'LUMOT: Placeholderlar o'rniga haqiqiy va mantiqiy statistik ma'lumotlar, foizlar va aniq jadvallarni matn ko'rinishida yozing.
+          5. SPEECH NOTES: Har bir slayd uchun 30-50 soniyalik professional nutq matnini (speechNote) ham yarating.
+          6. Slaydlar soni qat'iyan {slide_count} ta bo'lsin.
 
           LAYOUT TURLARI:
           - "cover" - Titul
@@ -397,25 +397,18 @@ def build_dars_ishlanma_prompt(topic: str, options: dict) -> str:
 
 
 def build_tarjimon_prompt(topic: str, options: dict) -> str:
-    return f"""Siz professional akademik tarjimonsiz.
-          Vazifa: Berilgan matnning mazmunini to'liq saqlagan holda professional tarjima qilish.
-
-          Matn: "{topic}".
-
-          QOIDALAR:
-          - Terminlarni to'g'ri tarjima qiling.
-          - Akademik uslubni saqlang.
-          - Grammatik xatolarga yo'l qo'ymang.
-          - Faqat tarjima natijasini qaytaring, ortiqcha izohlarsiz."""
+    return f"""{ACADEMIC_PERSONA}
+          [TASK: TARJIMON]
+          Matn: "{topic}"."""
 
 
 def build_hisobot_prompt(topic: str, options: dict) -> str:
     context = options.get("context") or ""
-    return f"""Mavzu: "{topic}".
-     Birlamchi ma'lumotlar: "{context}".
-     Ushbu ma'lumotlar asosida mukammal va kengaytirilgan "Hisobot" (Report) tayyorlang. O'zbek tilida, rasmiy uslubda bo'lishi shart.
-     Berilgan qilingan/rejalashtirilgan ishlar haqidagi qisqa matnni professional va ilmiy darajaga ko'taring.
-     Javob faqat JSON formatida bo'lsin."""
+    return f"""{ACADEMIC_PERSONA}
+          [TASK: TARJIMON]
+          Mavzu: "{topic}".
+          Birlamchi ma'lumotlar: "{context}".
+          Ushbu ma'lumotlar asosida professional hisobot tayyorlang."""
 
 
 DOC_TYPE_PROMPT_BUILDERS = {

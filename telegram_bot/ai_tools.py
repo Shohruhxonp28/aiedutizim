@@ -132,7 +132,7 @@ async def _create_quizizz(db, fn_args: dict, authed) -> str:
             p_text = f"Mavzu: {fn_args['title']}. 5 ta JSON test yarat."
 
         gen_res = await generate_content_with_rotation(
-            model="gemini-1.5-flash",
+            model="gemini-3.5-flash",
             contents=[{"role": "user", "parts": [{"text": p_text}]}],
             config={
                 "systemInstruction": (

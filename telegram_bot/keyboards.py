@@ -40,7 +40,7 @@ async def get_keyboard(role: Optional[str] = "student", user_id: Optional[int] =
                 if data.get("keyboard"):
                     kb = [list(row) for row in data["keyboard"]]
 
-                    always_exclude = ["🤖 AI yordamchi", "🤖 AI Yordamchi"]
+                    always_exclude = ["🤖 AI yordamchi", "🤖 AI Yordamchi", "💬 Savol-javob"]
 
                     if authed and user_role in ("admin", "subadmin"):
                         exclude_for_admin = ["💬 Adminga murojaat", "💰 Balans", "💳 Balansni to'ldirish", *always_exclude]
@@ -52,7 +52,7 @@ async def get_keyboard(role: Optional[str] = "student", user_id: Optional[int] =
 
                         admin_header = [
                             [{"text": "👤 Profil"}, {"text": "🚪 Chiqish"}],
-                            [{"text": "🤖 AI Yordamchi"}],
+                            [{"text": "🤖 AI Yordamchi"}, {"text": "💬 Savol-javob"}],
                             [{"text": "📢 E'lon yuborish"}, {"text": f"📊 Statistika ({state.telegram_users_count})"}],
                             ([{"text": "📥 Javob berilmaganlar"}, {"text": "⚙️ Menyu sozlamalari"}]
                              if is_primary else [{"text": "📥 Javob berilmaganlar"}]),
@@ -70,7 +70,7 @@ async def get_keyboard(role: Optional[str] = "student", user_id: Optional[int] =
 
                         user_header = [
                             [{"text": "👤 Profil"}, {"text": "🚪 Chiqish"}],
-                            [{"text": "🤖 AI Yordamchi"}],
+                            [{"text": "🤖 AI Yordamchi"}, {"text": "💬 Savol-javob"}],
                             [{"text": "💰 Balans"}, {"text": "💳 Balansni to'ldirish"}],
                             [{"text": "👥 Do'stlarni taklif qilish"}, {"text": "🎁 Bepul ball"}],
                         ]
@@ -85,7 +85,7 @@ async def get_keyboard(role: Optional[str] = "student", user_id: Optional[int] =
 
                     guest_header = [
                         [{"text": "🔑 Kirish"}],
-                        [{"text": "🤖 AI Yordamchi"}],
+                        [{"text": "🤖 AI Yordamchi"}, {"text": "💬 Savol-javob"}],
                         [{"text": "💰 Balans"}, {"text": "💳 Balansni to'ldirish"}],
                         [{"text": "👥 Do'stlarni taklif qilish"}, {"text": "🎁 Bepul ball"}],
                     ]
@@ -98,18 +98,18 @@ async def get_keyboard(role: Optional[str] = "student", user_id: Optional[int] =
     if authed:
         if user_role in ("admin", "subadmin"):
             rows.append([{"text": "👤 Profil"}, {"text": "🚪 Chiqish"}])
-            rows.append([{"text": "🤖 AI Yordamchi"}])
+            rows.append([{"text": "🤖 AI Yordamchi"}, {"text": "💬 Savol-javob"}])
             rows.append([{"text": "📢 E'lon yuborish"}, {"text": f"📊 Statistika ({state.telegram_users_count})"}])
             rows.append([{"text": "📥 Javob berilmaganlar"}, {"text": "⚙️ Menyu sozlamalari"}])
             rows.append([{"text": "ℹ️ Tizim haqida"}])
             rows.append([{"text": "🌐 Rasmiy sayt"}])
             return rows
         rows.append([{"text": "👤 Profil"}, {"text": "🚪 Chiqish"}])
-        rows.append([{"text": "🤖 AI Yordamchi"}])
+        rows.append([{"text": "🤖 AI Yordamchi"}, {"text": "💬 Savol-javob"}])
         rows.append([{"text": "💰 Balans"}, {"text": "💳 Balansni to'ldirish"}])
     else:
         rows.append([{"text": "🔑 Kirish"}])
-        rows.append([{"text": "🤖 AI Yordamchi"}])
+        rows.append([{"text": "🤖 AI Yordamchi"}, {"text": "💬 Savol-javob"}])
         rows.append([{"text": "💰 Balans"}, {"text": "💳 Balansni to'ldirish"}])
 
     rows.append([{"text": "ℹ️ Tizim haqida"}])
@@ -123,7 +123,7 @@ async def get_keyboard(role: Optional[str] = "student", user_id: Optional[int] =
 
 async def get_ai_assistant_keyboard(user_id: Optional[int] = None) -> list[list[dict]]:
     return [
-        [{"text": "🤖 AI Yordamchi"}],
+        [{"text": "🤖 AI Yordamchi"}, {"text": "💬 Savol-javob"}],
         [{"text": "📊 Slayd yaratish"}, {"text": "📄 Kurs ishi yaratish"}],
         [{"text": "🎓 Tezis yaratish"}, {"text": "📑 Maqola yaratish"}],
         [{"text": "📝 Dars ishlanma yaratish"}, {"text": "📋 Test yaratish"}],

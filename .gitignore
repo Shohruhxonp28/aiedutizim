@@ -15,3 +15,7 @@ db.sqlite3
 .coverage
 htmlcov/
 .DS_Store
+
+# Telegram local state
+telegram_*.json
+admin_telegram_ids.json

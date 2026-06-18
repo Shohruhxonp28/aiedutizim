@@ -117,12 +117,47 @@ async def run_document_generation(message, bot, doc_type: str, data: dict) -> No
 
 
 def _build_docx(doc_type: str, title: str, content: str, data: dict) -> bytes:
+    from docx.enum.section import WD_SECTION
+    from docx.oxml.ns import qn
+    from docx.oxml import OxmlElement
+
     doc = Document()
 
     section = doc.sections[0]
-    section.top_margin = section.bottom_margin = section.left_margin = section.right_margin = Pt(72)
+    # GOST-style margins: top/bottom 1440 twips (1in / 2.54cm), left ~3cm, right ~1.5cm
+    section.top_margin = Pt(72)
+    section.bottom_margin = Pt(72)
+    section.left_margin = Pt(85.05)   # ~3cm (1701 twips)
+    section.right_margin = Pt(42.5)   # ~1.5cm (850 twips)
 
     if doc_type == "kurs_ishi":
+        # Distinct title page (no header/footer continuity from page 1)
+        section.different_first_page_header_footer = True
+
+        footer = section.footer
+        footer_p = footer.paragraphs[0] if footer.paragraphs else footer.add_paragraph()
+        footer_p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        run = footer_p.add_run()
+        run.font.name = "Times New Roman"
+        run.font.size = Pt(12)
+        fld_char1 = OxmlElement("w:fldChar")
+        fld_char1.set(qn("w:fldCharType"), "begin")
+        instr_text = OxmlElement("w:instrText")
+        instr_text.set(qn("xml:space"), "preserve")
+        instr_text.text = "PAGE"
+        fld_char2 = OxmlElement("w:fldChar")
+        fld_char2.set(qn("w:fldCharType"), "end")
+        run._r.append(fld_char1)
+        run._r.append(instr_text)
+        run._r.append(fld_char2)
+
+        # No page number on the cover/title page
+        first_page_footer = section.first_page_footer
+        if first_page_footer.paragraphs:
+            for p in list(first_page_footer.paragraphs):
+                p._p.getparent().remove(p._p)
+        first_page_footer.add_paragraph()
+
         p = doc.add_paragraph()
         p.alignment = WD_ALIGN_PARAGRAPH.CENTER
         _set_run(p.add_run((data.get("university") or "").upper()), bold=True, size=14)

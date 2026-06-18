@@ -76,5 +76,5 @@ MENU_BUTTONS = [
     "ℹ️ Tizim haqida", "💰 Balans", "💳 Balansni to'ldirish",
     "💬 Adminga murojaat", "🌐 Rasmiy sayt",
     "🔙 Asosiy Menyu", "⬅️ Asosiy menyu", "🚪 Chiqish", "👤 Profil", "🔑 Kirish",
-    "🤖 AI Yordamchi",
+    "🤖 AI Yordamchi", "💬 Savol-javob",
 ]

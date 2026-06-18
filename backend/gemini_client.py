@@ -164,7 +164,7 @@ DEFAULT_SAFETY_SETTINGS = [
 ]
 
 # Valid models used for retry rotation logic.
-_MODEL_OPTIONS = ["gemini-1.5-flash", "gemini-1.5-pro"]
+_MODEL_OPTIONS = ["gemini-3.5-flash", "gemini-3.1-flash-lite", "gemini-3.1-pro-preview"]
 
 
 class GenerateResult:
@@ -253,13 +253,20 @@ async def generate_content_with_rotation(
         client = genai.Client(api_key=api_key)
         masked_key = f"{api_key[:6]}...{api_key[-4:]}"
 
-        requested_model = model or "gemini-1.5-flash"
+        requested_model = model or "gemini-3.5-flash"
         if attempts == 0:
-            model_to_use = "gemini-1.5-pro" if "pro" in requested_model else "gemini-1.5-flash"
+            if "pro" in requested_model:
+                model_to_use = "gemini-3.1-pro-preview"
+            elif "image" in requested_model:
+                model_to_use = "gemini-2.5-flash-image"
+            elif "lite" in requested_model:
+                model_to_use = "gemini-3.1-flash-lite"
+            else:
+                model_to_use = "gemini-3.5-flash"
         elif attempts in (1, 2):
-            model_to_use = "gemini-1.5-flash"
+            model_to_use = "gemini-3.1-flash-lite"
         elif attempts == 3:
-            model_to_use = "gemini-1.5-pro"
+            model_to_use = "gemini-3.1-pro-preview"
         else:
             model_to_use = _MODEL_OPTIONS[attempts % len(_MODEL_OPTIONS)]
 

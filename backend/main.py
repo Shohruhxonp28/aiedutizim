@@ -32,7 +32,7 @@ logger = logging.getLogger("main")
 
 app = FastAPI(title="AIEDUTIZIM Backend")
 
-MODEL_NAME = "gemini-1.5-flash"
+MODEL_NAME = "gemini-3.5-flash"
 
 
 # ---------------------------------------------------------------------------
@@ -105,7 +105,7 @@ async def health_ai():
             raise HTTPException(status_code=500, detail={"status": "fail", "error": "No API keys found in pool."})
 
         response = await generate_content_with_rotation(
-            model="gemini-1.5-flash",
+            model="gemini-3.5-flash",
             contents="Salom, bu test xabari. Iltimos 'OK' deb javob bering.",
         )
 
@@ -204,8 +204,8 @@ async def api_gemini(request: Request):
                     model=MODEL_NAME,
                     contents=prompt,
                     config={
-                        "maxOutputTokens": 4096,
-                        "temperature": 0.7,
+                        "maxOutputTokens": 8192,
+                        "temperature": 0.1,
                         "topP": 0.95,
                         "responseMimeType": "application/json",
                         "responseSchema": prompts.DYNAMIC_TEST_SCHEMA,
@@ -248,7 +248,7 @@ async def api_gemini(request: Request):
                 prompt = builder(topic, options) if builder else ""
 
                 response = await generate_content_with_rotation(
-                    model="gemini-1.5-flash",
+                    model="gemini-3.5-flash",
                     contents=prompt,
                     config={
                         "maxOutputTokens": 16384,
@@ -304,7 +304,7 @@ async def raw_gemini(request: Request):
         if not keys_pool:
             raise HTTPException(status_code=500, detail={"error": "Gemini API kalitlari topilmadi."})
 
-        response = await generate_content_with_rotation(model=model or "gemini-1.5-flash", contents=prompt)
+        response = await generate_content_with_rotation(model=model or "gemini-3.5-flash", contents=prompt)
         return {"text": response.text}
     except HTTPException:
         raise
@@ -374,7 +374,7 @@ async def api_chat(request: Request):
         tools = prompts.ADMIN_TOOLS if is_admin_mode else []
 
         response = await generate_content_with_rotation(
-            model="gemini-1.5-flash",
+            model="gemini-3.5-flash",
             contents=req_contents,
             config={
                 "maxOutputTokens": 4096,
@@ -419,17 +419,29 @@ async def api_chat(request: Request):
 
 
 # ---------------------------------------------------------------------------
-# Static file serving (production SPA build) — optional, mirrors the
+# Static file serving (production SPA build) — mirrors the
 # `app.use(express.static(distPath))` + catch-all fallback in server.ts
 # ---------------------------------------------------------------------------
 _DIST_PATH = Path(__file__).resolve().parent.parent / "dist"
 if _DIST_PATH.is_dir():
+    # Vite-built JS/CSS chunks
     app.mount("/assets", StaticFiles(directory=str(_DIST_PATH / "assets")), name="assets")
 
-    @app.get("/{full_path:path}")
+    # Root-level static files that ship alongside index.html (manifest.json,
+    # sw.js, favicon, etc.) — served directly if present on disk.
+    @app.get("/{filename}", include_in_schema=False)
+    async def root_static_file(filename: str):
+        candidate = _DIST_PATH / filename
+        if candidate.is_file():
+            return FileResponse(str(candidate))
+        # Not a known static file -> fall through to the SPA index (client-side route)
+        return FileResponse(str(_DIST_PATH / "index.html"))
+
+    # Catch-all for client-side React Router paths (e.g. /courses/123, /admin/users).
+    # Placed last so it never shadows the /api/* routes registered above.
+    @app.get("/{full_path:path}", include_in_schema=False)
     async def spa_fallback(full_path: str):
-        index_file = _DIST_PATH / "index.html"
-        return FileResponse(str(index_file))
+        return FileResponse(str(_DIST_PATH / "index.html"))
 
 
 # ---------------------------------------------------------------------------

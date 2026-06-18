@@ -1,8 +1,9 @@
 """
-Multi-step "Kurs ishi" (coursework) generation + validation.
+Multi-step "kurs ishi" (coursework) generation + validation.
 Python equivalent of validateKursIshi() and generateKursIshiMultiStep()
-from server.ts (lines ~12-236).
+from server.ts (uploaded AIEDUTIZIM-main version).
 """
+import asyncio
 import logging
 import re
 from typing import Optional
@@ -10,6 +11,16 @@ from typing import Optional
 from .gemini_client import generate_content_with_rotation
 
 logger = logging.getLogger("kursishi")
+
+
+ACADEMIC_PERSONA = """Siz AIEDUTIZIM platformasining "Aqilli yordamchi"si — ta'lim texnologiyalari va pedagogik tadqiqotlar bo'yicha akademik AI hamkorisiz.
+
+### CORE GUIDELINES:
+1. TON / USLUB: Qat'iy ilmiy, rasmiy va akademik. Faqat yuqori darajadagi o'zbek tili (pedagogik terminologiya)dan foydalaning.
+2. INTRO / OUTRO: Javobni to'g'ridan-to'g'ri kontentdan boshlang. Kirish va xulosa (salomlashish, xayrlashish) gaplarni yozmang.
+3. KURS ISHI MATNI: Word hujjatlari (.docx) uchun LaTeX formatidagi ($...$ yoki $$...$$) formulalardan mutlaqo foydalanmang! Buning o'rniga formulalarni aniq matn yoki Unicode belgilar yordamida yozing (Word Equation editorga mos keladigan tarzda).
+4. O'ZBEKISTON KONTEKSTI: Mazmunni O'zbekiston oliy ta'lim tizimi kontekstiga moslang (Prezident farmonlari, Vazirlik strategiyalari va mahalliy OTMlar misolida).
+5. TAQIQLANADI: Umumiy, mavhum gaplarni takrorlash qat'iyan taqiqlanadi. Har bir fikr dalil va mantiqqa asoslanishi shart."""
 
 
 # ---------------------------------------------------------------------------
@@ -132,84 +143,41 @@ async def generate_kurs_ishi_multi_step(topic: str, options: Optional[dict] = No
 
     async def call_ai(prompt: str, max_tokens: int = 16384) -> str:
         res = await generate_content_with_rotation(
-            model="gemini-1.5-flash",
+            model="gemini-3.5-flash",
             contents=prompt,
             config={"maxOutputTokens": max_tokens, "temperature": 0.8, "topP": 0.95},
         )
         return res.text
 
     # Step 1: Plan
-    plan_prompt = f"""Siz akademik ekspertsiz. "{topic}" mavzusida 50 sahifalik kurs ishi uchun mukammal va juda batafsil mundarija (reja) yarating.
-    Muallif: {student}. OTM: {uni}.
-    Reja o'zbek tilida, quyidagi qismlardan iborat bo'lishi shart:
-    - Mundarija (Table of Contents)
-    - Kirish (Introduction)
-    - I BOB: NAZARIY VA METODOLOGIK ASOSLARI (Kamida 5 ta ichki bo'lim)
-    - II BOB: AMALIY TAHLIL VA EKSPERIMENTAL NATIJALAR (Kamida 5 ta ichki bo'lim)
-    - III BOB: TAKOMILLASHTIRISH YO'LLARI VA RIVOJLANISH ISTIQBOLLARI (Kamida 5 ta ichki bo'lim)
-    - Xulosa (Conclusion)
-    - Foydalanilgan adabiyotlar (Bibliography)
+    plan_prompt = f"""{ACADEMIC_PERSONA}
+    [TASK: KURS_ISHI_REJA]
+    Mavzu: "{topic}".
+    Mavzu bo'yicha 3 ta bobdan (har bir bobda 2 tadan paragraf) iborat mukammal kurs ishi rejasini tuzing.
+    - Majburiy qismlar: Kirish, I Bob (Nazariy), II Bob (Tahliliy/Amaliy), III Bob (Takliflar), Xulosa, Adabiyotlar ro'yxati.
 
-    Faqat mundarijani Markdown formatida qaytaring, boshqa gap qo'shmang."""
+    Faqat mundarijani Markdown formatida qaytaring."""
     plan_text = await call_ai(plan_prompt, 4096)
+    if not plan_text or len(plan_text) < 50:
+        raise RuntimeError("Kurs ishi rejasini shakllantirishda xatolik (AI javobi juda qisqa).")
 
-    # Step 2: Introduction
-    intro_prompt = f"""Mavzu: "{topic}".
-OTM: {uni}. Fakultet: {fac}. Muallif: {student}.
-
-Mundarija: {plan_text}
-
-Ushbu kurs ishi uchun professional, akademik uslubdagi o'zbek tilida "KIRISH" (Introduction) qismini yarating.
-    Unda mavzuning dolzarbligi, tadqiqot maqsadi, vazifalari, obyekti, predmeti, metodlari, ilmiy yangiligi va amaliy ahamiyati juda keng (bir necha sahifa) bayon etilsin.
-    Markdown formatida qaytaring."""
-    intro_text = await call_ai(intro_prompt)
-
-    # Step 3: Chapter 1
-    ch1_prompt = f"""Mavzu: "{topic}".
-Reja: {plan_text}
-
-"I BOB: NAZARIY VA METODOLOGIK ASOSLARI" qismini o'zbek tilida juda batafsil yarating.
-    Nazariy asoslar, ilmiy qarashlar va asosiy tushunchalarni yoritib bering. Har bir ichki bo'limni (1.1, 1.2 va h.k.) 3-4 sahifadan bayon qiling.
-    Jami bob kamida 15-18 sahifa bo'lishini maqsad qiling. Ilmiy manbalarga tayanib yozing.
-    Markdown formatida qaytaring."""
-    ch1_text = await call_ai(ch1_prompt)
-
-    # Step 4: Chapter 2
-    ch2_prompt = f"""Mavzu: "{topic}".
-Reja: {plan_text}
-
-"II BOB: AMALIY TAHLIL VA EKSPERIMENTAL NATIJALAR" qismini o'zbek tilida juda batafsil yarating.
-    Amaliy tahlil, mavjud holat, statistik ma'lumotlar va muammolar tahlilini yoritib bering.
-    Har bir ichki bo'limni (2.1, 2.2 va h.k.) 3-4 sahifadan bayon qiling.
-    Jami bob kamida 15-18 sahifa bo'lishini maqsad qiling. Diagrammalar va jadvallar uchun tavsiyalar qo'shing.
-    Markdown formatida qaytaring."""
-    ch2_text = await call_ai(ch2_prompt)
-
-    # Step 5: Chapter 3
-    ch3_prompt = f"""Mavzu: "{topic}".
-Reja: {plan_text}
-
-"III BOB: TAKOMILLASHTIRISH YO'LLARI VA RIVOJLANISH ISTIQBOLLARI" qismini o'zbek tilida juda batafsil yarating.
-    Takomillashtirish yo'llari, innovatsion yondashuvlar, amaliy tavsiyalar va muallif takliflarini yoritib bering.
-    Har bir ichki bo'limni (3.1, 3.2 va h.k.) 3-4 sahifadan bayon qiling.
-    Markdown formatida qaytaring."""
-    ch3_text = await call_ai(ch3_prompt)
+    # Step 2-5 & 7: Intro, Chapters and Bibliography in parallel
+    intro_text, ch1_text, ch2_text, ch3_text, bib_text = await asyncio.gather(
+        call_ai(f'{ACADEMIC_PERSONA}\n[TASK: KURS_ISHI_BOB]\nMavzu: "{topic}".\nQism: KIRISH.\nMundarija: {plan_text}\n\nKamida 1500 ta so\'zdan iborat ilmiy tahlil yozing.'),
+        call_ai(f'{ACADEMIC_PERSONA}\n[TASK: KURS_ISHI_BOB]\nMavzu: "{topic}".\nQism: I BOB.\nReja: {plan_text}\n\nKamida 2000 ta so\'zdan iborat ilmiy tahlil yozing.'),
+        call_ai(f'{ACADEMIC_PERSONA}\n[TASK: KURS_ISHI_BOB]\nMavzu: "{topic}".\nQism: II BOB.\nReja: {plan_text}\n\nKamida 2000 ta so\'zdan iborat ilmiy tahlil yozing.'),
+        call_ai(f'{ACADEMIC_PERSONA}\n[TASK: KURS_ISHI_BOB]\nMavzu: "{topic}".\nQism: III BOB.\nReja: {plan_text}\n\nKamida 1500 ta so\'zdan iborat ilmiy tahlil yozing.'),
+        call_ai(f"{ACADEMIC_PERSONA}\n[TASK: KURS_ISHI_BOB]\nMavzu: \"{topic}\".\nQism: ADABIYOTLAR RO'YXATI.\n\nOAK va xalqaro standartlara mos 15-20 ta ilmiy manba ro'yxatini shakllantiring."),
+    )
 
     # Step 6: Conclusion
-    conclusion_prompt = f"""Mavzu: "{topic}".
+    conclusion_prompt = f"""{ACADEMIC_PERSONA}
+    [TASK: KURS_ISHI_BOB]
+    Mavzu: "{topic}".
+    Qism: XULOSA.
 
-Barcha qismlar yakuni sifatida o'zbek tilida professional "XULOSA" (Conclusion) qismini yarating.
-    Tadqiqot natijalari, asosiy qisqa xulosalar va amaliy tavsiyalar mantiqiy tarzda juda batafsil yoritilsin.
-    Markdown formatida qaytaring."""
+    Yozilgan boblar asosida o'ta batafsil ilmiy xulosa yozing."""
     conclusion_text = await call_ai(conclusion_prompt)
-
-    # Step 7: Bibliography
-    bib_prompt = f"""Mavzu: "{topic}".
-
-Ushbu kurs ishi mavzusi bo'yicha o'zbek, rus va ingliz tillarida kamida 50 ta zamonaviy ilmiy manbalar (kitoblar, maqolalar, huquqiy hujjatlar) ro'yxatini yarating.
-    "FOYDALANILGAN ADABIYOTLAR RO'YXATI" sarlavhasi ostida bibliografik me'yorlarda bo'lsin.
-    Markdown formatida qaytaring."""
-    bib_text = await call_ai(bib_prompt)
 
     # Step 8: Combine
     full_content = f"""
