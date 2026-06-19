@@ -35,6 +35,19 @@ app = FastAPI(title="AIEDUTIZIM Backend")
 
 MODEL_NAME = "gemini-3.5-flash"
 
+# --- Vaqtinchalik Test Foydalanuvchilari (Local/Railway test uchun) ---
+TEST_USERS = {
+    "Elyorbek": {"password": "1104aA", "role": "admin", "displayName": "Elyorbek"},
+    "shahzoda": {"password": "uy1234", "role": "student", "displayName": "Shahzoda"},
+    "u00001": {"password": "84tolx", "role": "student", "displayName": "Talaba 00001"},
+    "admin": {"password": "latofat", "role": "admin", "displayName": "Admin"},
+    "latofat": {"password": "123456", "role": "teacher", "displayName": "Latofat"},
+    "ortiqov": {"password": "123456", "role": "teacher", "displayName": "Ortiqov"},
+    "uy_admin": {"password": "uy_password", "role": "teacher", "displayName": "UY"},
+    "uy": {"password": "uy1234", "role": "student", "displayName": "Talaba"},
+}
+
+
 
 # ---------------------------------------------------------------------------
 # /api/health
@@ -97,14 +110,96 @@ async def auth_google(request: Request):
             "coinsBalance":user_data.get("coinsBalance", 0),
             "isNew":       user_data.get("isNew", False),
         }
-    except HTTPException:
-        raise
     except Exception as exc:
         logger.error("[Auth Google] Error: %s", exc)
+
+        # --- Fallback: Berilgan matndagi login/parollarni tekshirish (Test rejimi) ---
+        try:
+            body = await request.json()
+            id_token = body.get("idToken")
+            # idToken o'rniga login/parol kelgan bo'lishi mumkin (manual test)
+            # Yoki kelajakda login/pass endpoint alohida qilinishi kkerak
+            # Hozircha /api/auth/google ga faqat Firebase token kutiladi.
+            pass
+        except: pass
+
         raise HTTPException(
             status_code=401,
             detail={"error": f"Token tekshirishda xatolik: {exc}"}
         )
+
+
+
+@app.post("/api/auth/login")
+async def auth_login(request: Request):
+    """
+    Standard login with username and password.
+    Checks Firestore first, then falls back to TEST_USERS for quick testing.
+    """
+    try:
+        body = await request.json()
+        login = body.get("login")
+        password = body.get("password")
+        role_type = body.get("role", "student") # admin, teacher, staff, student
+
+        if not login or not password:
+            raise HTTPException(status_code=400, detail={"error": "Login va parol kerak."})
+
+        # 1. Firestore dan qidirish
+        user_data = None
+        db = None
+        try:
+            from telegram_bot.firebase_client import get_db, field_filter
+            db = get_db()
+        except: pass
+
+        if db:
+            try:
+                query = db.collection("users").where(field_filter("login", "==", login)).limit(1)
+                docs = await query.get()
+                if docs:
+                    d = docs[0].to_dict()
+                    if d.get("password") == password:
+                        user_data = d
+                        user_data["uid"] = docs[0].id
+            except Exception as e:
+                logger.warning("[Auth Login] Firestore check failed: %s", e)
+
+        # 2. Hardcoded fallback (loyihani test qilish uchun siz bergan loginlar)
+        if not user_data and login in TEST_USERS:
+            if TEST_USERS[login]["password"] == password:
+                user_data = {
+                    "uid": f"test_{login}",
+                    "login": login,
+                    "displayName": TEST_USERS[login]["displayName"],
+                    "role": TEST_USERS[login]["role"],
+                    "subscription": "premium",
+                    "coinsBalance": 1000,
+                }
+                logger.info("[Auth Login] Logged in via TEST_USERS fallback: %s", login)
+
+        if not user_data:
+            raise HTTPException(status_code=401, detail={"error": "Login yoki parol xato."})
+
+        # Foydalanuvchi roli tanlangan bo'limga mos kelishini tekshirish (ixtiyoriy)
+        # if user_data.get("role") != role_type and not (user_data.get("role") == "admin"):
+        #    ...
+
+        return {
+            "uid":         user_data.get("uid"),
+            "email":       user_data.get("email", ""),
+            "displayName": user_data.get("displayName"),
+            "photoURL":    user_data.get("photoURL", ""),
+            "role":        user_data.get("role", "student"),
+            "subscription":user_data.get("subscription", "free"),
+            "coinsBalance":user_data.get("coinsBalance", 0),
+            "token":       "mock_token_" + user_data.get("uid") # SPA uchun vaqtinchalik token
+        }
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error("[Auth Login] Error: %s", exc)
+        raise HTTPException(status_code=500, detail={"error": f"Server xatoligi: {str(exc)}"})
 
 
 @app.post("/api/auth/verify-token")
