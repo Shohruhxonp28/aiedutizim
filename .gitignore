@@ -16,6 +16,11 @@ db.sqlite3
 htmlcov/
 .DS_Store
 
+# Firebase service account (maxfiy kalit — gitga yuklamang!)
+service-account.json
+*-service-account.json
+firebase-adminsdk*.json
+
 # Telegram local state
 telegram_*.json
 admin_telegram_ids.json

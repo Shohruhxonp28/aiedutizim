@@ -17,6 +17,7 @@ from fastapi.staticfiles import StaticFiles
 load_dotenv()
 
 from . import prompts
+from .auth import get_or_create_firestore_user, verify_google_token
 from .database import get_db_pool
 from .gemini_client import (
     clear_keys_cache,
@@ -61,6 +62,73 @@ async def db_health():
     except Exception as exc:  # noqa: BLE001
         logger.error("[DB Health] Error: %s", exc)
         raise HTTPException(status_code=500, detail={"status": "fail", "error": str(exc)})
+
+
+# ---------------------------------------------------------------------------
+# /api/auth/google  — verify Firebase Google ID token
+# ---------------------------------------------------------------------------
+@app.post("/api/auth/google")
+async def auth_google(request: Request):
+    """
+    Frontend sends the Firebase ID token it received after Google Sign-In.
+    Backend verifies it, upserts the user in Firestore, and returns user info.
+
+    Request body:  { "idToken": "<firebase-id-token>" }
+    Response:      { "uid": ..., "email": ..., "displayName": ...,
+                    "photoURL": ..., "role": ..., "isNew": bool }
+    """
+    try:
+        body = await request.json()
+        id_token: str | None = body.get("idToken")
+        if not id_token:
+            raise HTTPException(status_code=400, detail={"error": "idToken maydoni kerak."})
+
+        decoded = verify_google_token(id_token)
+        user_data = await get_or_create_firestore_user(decoded)
+
+        # Return safe, serialisable fields (strip Firestore sentinel objects)
+        return {
+            "uid":         user_data.get("uid"),
+            "email":       user_data.get("email"),
+            "displayName": user_data.get("displayName"),
+            "photoURL":    user_data.get("photoURL"),
+            "role":        user_data.get("role", "student"),
+            "subscription":user_data.get("subscription", "free"),
+            "coinsBalance":user_data.get("coinsBalance", 0),
+            "isNew":       user_data.get("isNew", False),
+        }
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error("[Auth Google] Error: %s", exc)
+        raise HTTPException(
+            status_code=401,
+            detail={"error": f"Token tekshirishda xatolik: {exc}"}
+        )
+
+
+@app.post("/api/auth/verify-token")
+async def auth_verify_token(request: Request):
+    """
+    Lightweight endpoint — just checks if a token is valid.
+    Useful for protected page guards on the frontend.
+
+    Request body:  { "idToken": "<firebase-id-token>" }
+    Response:      { "valid": true, "uid": "..." }
+    """
+    try:
+        body = await request.json()
+        id_token: str | None = body.get("idToken")
+        if not id_token:
+            raise HTTPException(status_code=400, detail={"error": "idToken maydoni kerak."})
+
+        decoded = verify_google_token(id_token)
+        return {"valid": True, "uid": decoded["uid"], "email": decoded.get("email")}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.warning("[Auth Verify] Invalid token: %s", exc)
+        raise HTTPException(status_code=401, detail={"valid": False, "error": str(exc)})
 
 
 # ---------------------------------------------------------------------------
