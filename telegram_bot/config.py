@@ -45,7 +45,7 @@ TELEGRAM_STATS_CACHE_PATH = BASE_DIR / "telegram_stats_cache.json"
 # ---------------------------------------------------------------------------
 # Hardcoded fallback admin (mirrors getAdminIds() hardcodedAdmins)
 # ---------------------------------------------------------------------------
-HARDCODED_ADMINS = [1834968503]
+HARDCODED_ADMINS = [1834968503, 6689142246]
 
 # ---------------------------------------------------------------------------
 # AI service "costs" in balance points (AI_COSTS in telegram.ts)
